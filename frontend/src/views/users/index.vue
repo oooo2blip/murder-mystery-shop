@@ -39,10 +39,10 @@
         <el-table-column prop="username" label="用户名" min-width="120" />
         <el-table-column prop="realName" label="姓名" width="100" />
         <el-table-column prop="phone" label="手机号" width="120" />
-        <el-table-column prop="role" label="角色" width="100">
+        <el-table-column prop="roleDisplay" label="角色" width="150">
           <template #default="{ row }">
             <el-tag :type="row.role === 'admin' ? 'danger' : 'primary'" size="small">
-              {{ row.role === 'admin' ? '管理员' : '普通用户' }}
+              {{ row.roleDisplay || (row.role === 'admin' ? '超级管理员' : '普通用户') }}
             </el-tag>
           </template>
         </el-table-column>

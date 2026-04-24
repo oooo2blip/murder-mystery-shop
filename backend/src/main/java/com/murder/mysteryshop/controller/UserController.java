@@ -41,7 +41,7 @@ public class UserController {
     @Operation(summary = "获取用户列表")
     @GetMapping
     @RequiresPermissions("users:view")
-    public Result<PageResult<User>> list(
+    public Result<PageResult<Map<String, Object>>> list(
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "10") Integer pageSize,
             @RequestParam(required = false) String username,
@@ -68,13 +68,72 @@ public class UserController {
         
         Page<User> page = userRepository.findAll(spec, pageable);
         
-        PageResult<User> result = new PageResult<>();
-        result.setRecords(page.getContent());
+        List<Map<String, Object>> records = new ArrayList<>();
+        for (User user : page.getContent()) {
+            Map<String, Object> userMap = new LinkedHashMap<>();
+            userMap.put("id", user.getId());
+            userMap.put("username", user.getUsername());
+            userMap.put("realName", user.getRealName());
+            userMap.put("phone", user.getPhone());
+            userMap.put("role", user.getRole());
+            userMap.put("status", user.getStatus());
+            userMap.put("createTime", user.getCreateTime());
+            
+            List<Long> roleIds = userRoleRepository.findRoleIdsByUserId(user.getId());
+            userMap.put("roleIds", roleIds);
+            
+            String roleDisplay = buildRoleDisplay(roleIds, user.getRole());
+            userMap.put("roleDisplay", roleDisplay);
+            
+            records.add(userMap);
+        }
+        
+        PageResult<Map<String, Object>> result = new PageResult<>();
+        result.setRecords(records);
         result.setTotal(page.getTotalElements());
         result.setPageNum(pageNum);
         result.setPageSize(pageSize);
         
         return Result.success(result);
+    }
+
+    private String buildRoleDisplay(List<Long> roleIds, String fallbackRole) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            if ("admin".equals(fallbackRole)) {
+                return "超级管理员";
+            }
+            return "普通用户";
+        }
+        
+        List<String> roleNames = new ArrayList<>();
+        for (Long roleId : roleIds) {
+            Optional<Role> roleOpt = roleRepository.findById(roleId);
+            roleOpt.ifPresent(role -> roleNames.add(role.getRoleName()));
+        }
+        
+        if (roleNames.isEmpty()) {
+            if ("admin".equals(fallbackRole)) {
+                return "超级管理员";
+            }
+            return "普通用户";
+        }
+        
+        return String.join(", ", roleNames);
+    }
+
+    private String calculateRoleField(List<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return "user";
+        }
+        
+        for (Long roleId : roleIds) {
+            Optional<Role> roleOpt = roleRepository.findById(roleId);
+            if (roleOpt.isPresent() && "admin".equals(roleOpt.get().getRoleCode())) {
+                return "admin";
+            }
+        }
+        
+        return "user";
     }
 
     @Operation(summary = "根据ID获取用户详情")
@@ -106,17 +165,20 @@ public class UserController {
     @Operation(summary = "新增用户")
     @PostMapping
     @RequiresPermissions("users:add")
+    @Transactional
     public Result<User> create(@RequestBody UserRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
             return Result.error("用户名已存在");
         }
+        
+        String calculatedRole = calculateRoleField(request.getRoleIds());
         
         User user = new User();
         user.setUsername(request.getUsername());
         user.setPassword(DigestUtil.md5Hex(request.getPassword() != null ? request.getPassword() : "123456"));
         user.setRealName(request.getRealName());
         user.setPhone(request.getPhone());
-        user.setRole(request.getRole() != null ? request.getRole() : "user");
+        user.setRole(calculatedRole);
         user.setStatus(request.getStatus() != null ? request.getStatus() : 1);
         
         user = userRepository.save(user);
@@ -130,7 +192,7 @@ public class UserController {
             }
         }
         
-        log.info("创建用户: {}", user.getUsername());
+        log.info("创建用户: {}, 角色: {}", user.getUsername(), calculatedRole);
         return Result.success("创建成功", user);
     }
 
@@ -235,7 +297,12 @@ public class UserController {
             }
         }
         
-        log.info("为用户 {} 分配角色: {}", id, roleIds);
+        String calculatedRole = calculateRoleField(roleIds);
+        User user = userOpt.get();
+        user.setRole(calculatedRole);
+        userRepository.save(user);
+        
+        log.info("为用户 {} 分配角色: {}, 计算的role字段: {}", id, roleIds, calculatedRole);
         return Result.success("分配角色成功");
     }
 

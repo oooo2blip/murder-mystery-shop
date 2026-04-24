@@ -14,30 +14,29 @@
         router
         class="sidebar-menu"
       >
-        <el-menu-item index="/dashboard">
-          <el-icon><Odometer /></el-icon>
-          <template #title>首页看板</template>
-        </el-menu-item>
-        <el-menu-item index="/scripts">
-          <el-icon><Document /></el-icon>
-          <template #title>剧本管理</template>
-        </el-menu-item>
-        <el-menu-item index="/sessions">
-          <el-icon><Clock /></el-icon>
-          <template #title>场次管理</template>
-        </el-menu-item>
-        <el-menu-item index="/bookings">
-          <el-icon><Calendar /></el-icon>
-          <template #title>预约管理</template>
-        </el-menu-item>
-        <el-menu-item index="/members">
-          <el-icon><User /></el-icon>
-          <template #title>会员管理</template>
-        </el-menu-item>
-        <el-menu-item index="/orders">
-          <el-icon><Ticket /></el-icon>
-          <template #title>订单管理</template>
-        </el-menu-item>
+        <template v-for="menu in menuList" :key="menu.id">
+          <el-sub-menu
+            v-if="menu.children && menu.children.length > 0"
+            :index="String(menu.id)"
+          >
+            <template #title>
+              <el-icon><component :is="menu.icon" /></el-icon>
+              <span>{{ menu.menuName }}</span>
+            </template>
+            <el-menu-item
+              v-for="child in menu.children"
+              :key="child.id"
+              :index="child.path"
+            >
+              <el-icon><component :is="child.icon" /></el-icon>
+              <template #title>{{ child.menuName }}</template>
+            </el-menu-item>
+          </el-sub-menu>
+          <el-menu-item v-else :index="menu.path">
+            <el-icon><component :is="menu.icon" /></el-icon>
+            <template #title>{{ menu.menuName }}</template>
+          </el-menu-item>
+        </template>
       </el-menu>
     </aside>
     
@@ -85,14 +84,58 @@
         </router-view>
       </main>
     </el-container>
+
+    <el-dialog
+      v-model="passwordDialogVisible"
+      title="修改密码"
+      width="400px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        ref="passwordFormRef"
+        :model="passwordForm"
+        :rules="passwordRules"
+        label-width="100px"
+      >
+        <el-form-item label="原密码" prop="oldPassword">
+          <el-input
+            v-model="passwordForm.oldPassword"
+            type="password"
+            placeholder="请输入原密码"
+            show-password
+          />
+        </el-form-item>
+        <el-form-item label="新密码" prop="newPassword">
+          <el-input
+            v-model="passwordForm.newPassword"
+            type="password"
+            placeholder="请输入新密码"
+            show-password
+          />
+        </el-form-item>
+        <el-form-item label="确认密码" prop="confirmPassword">
+          <el-input
+            v-model="passwordForm.confirmPassword"
+            type="password"
+            placeholder="请再次输入新密码"
+            show-password
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="passwordDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="passwordLoading" @click="handlePasswordSubmit">确定</el-button>
+      </template>
+    </el-dialog>
   </el-container>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { ElMessageBox } from 'element-plus'
+import { ElMessageBox, ElMessage } from 'element-plus'
+import { changePassword } from '@/api/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -108,11 +151,103 @@ const currentPageTitle = computed(() => {
   return current?.meta?.title || ''
 })
 
+const menuList = computed(() => {
+  const menus = userStore.menus
+  if (!menus || menus.length === 0) {
+    return [
+      { id: 1, path: '/dashboard', menuName: '首页看板', icon: 'Odometer' },
+      { id: 2, path: '/scripts', menuName: '剧本管理', icon: 'Document' },
+      { id: 3, path: '/sessions', menuName: '场次管理', icon: 'Clock' },
+      { id: 4, path: '/bookings', menuName: '预约管理', icon: 'Calendar' },
+      { id: 5, path: '/members', menuName: '会员管理', icon: 'User' },
+      { id: 6, path: '/orders', menuName: '订单管理', icon: 'Ticket' }
+    ]
+  }
+  
+  return menus.map(menu => ({
+    id: menu.id,
+    path: menu.path,
+    menuName: menu.menuName,
+    menuCode: menu.menuCode,
+    icon: menu.icon || 'Document',
+    children: menu.children?.map(child => ({
+      id: child.id,
+      path: child.path,
+      menuName: child.menuName,
+      menuCode: child.menuCode,
+      icon: child.icon || 'Document'
+    }))
+  }))
+})
+
+const passwordDialogVisible = ref(false)
+const passwordFormRef = ref(null)
+const passwordLoading = ref(false)
+
+const validateConfirmPassword = (rule, value, callback) => {
+  if (value !== passwordForm.newPassword) {
+    callback(new Error('两次输入的密码不一致'))
+  } else {
+    callback()
+  }
+}
+
+const passwordForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+
+const passwordRules = {
+  oldPassword: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, message: '密码长度不能少于6位', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请再次输入新密码', trigger: 'blur' },
+    { validator: validateConfirmPassword, trigger: 'blur' }
+  ]
+}
+
+const resetPasswordForm = () => {
+  passwordForm.oldPassword = ''
+  passwordForm.newPassword = ''
+  passwordForm.confirmPassword = ''
+}
+
+const handlePasswordSubmit = async () => {
+  if (!passwordFormRef.value) return
+  
+  await passwordFormRef.value.validate(async (valid) => {
+    if (valid) {
+      passwordLoading.value = true
+      try {
+        await changePassword({
+          oldPassword: passwordForm.oldPassword,
+          newPassword: passwordForm.newPassword
+        })
+        ElMessage.success('密码修改成功，请重新登录')
+        passwordDialogVisible.value = false
+        resetPasswordForm()
+        await userStore.handleLogout()
+        router.push('/login')
+      } catch (error) {
+        console.error('修改密码失败:', error)
+      } finally {
+        passwordLoading.value = false
+      }
+    }
+  })
+}
+
 const handleCommand = async (command) => {
   switch (command) {
     case 'profile':
       break
     case 'password':
+      resetPasswordForm()
+      passwordDialogVisible.value = true
       break
     case 'logout':
       await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
@@ -172,6 +307,11 @@ const handleCommand = async (command) => {
 
 :deep(.el-menu-item.is-active) {
   background-color: #111827 !important;
+}
+
+:deep(.el-sub-menu__title) {
+  height: 50px;
+  line-height: 50px;
 }
 
 .header {

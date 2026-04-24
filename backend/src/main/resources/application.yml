@@ -31,3 +31,8 @@ logging:
   level:
     com.murder: debug
     org.hibernate.SQL: debug
+
+jwt:
+  secret: murder-mystery-shop-jwt-secret-key-2024-very-long-secret-key
+  expiration: 86400000
+  refresh-expiration: 604800000

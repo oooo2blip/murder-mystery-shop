@@ -21,3 +21,19 @@ export function getUserInfo() {
     method: 'get'
   })
 }
+
+export function refreshToken(refreshToken) {
+  return request({
+    url: '/auth/refresh',
+    method: 'post',
+    data: { refreshToken }
+  })
+}
+
+export function changePassword(data) {
+  return request({
+    url: '/auth/change-password',
+    method: 'post',
+    data
+  })
+}

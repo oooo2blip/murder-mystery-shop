@@ -206,6 +206,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { 
   getUserList, 
+  getUserById,
   createUser, 
   updateUser, 
   deleteUser,
@@ -303,13 +304,27 @@ const formatDateTime = (dateStr) => {
 const fetchData = async () => {
   loading.value = true
   try {
-    const res = await getUserList({
+    const listRes = await getUserList({
       pageNum: pagination.pageNum,
       pageSize: pagination.pageSize,
       ...searchForm
     })
-    tableData.value = res.data.records || []
-    pagination.total = res.data.total || 0
+    
+    const records = listRes.data.records || []
+    pagination.total = listRes.data.total || 0
+    
+    const userDetails = []
+    for (const user of records) {
+      try {
+        const detailRes = await getUserById(user.id)
+        userDetails.push(detailRes.data)
+      } catch (error) {
+        console.error(`获取用户 ${user.id} 详情失败:`, error)
+        userDetails.push(user)
+      }
+    }
+    
+    tableData.value = userDetails
   } catch (error) {
     console.error('获取用户列表失败:', error)
   } finally {
